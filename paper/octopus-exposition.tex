@@ -1,0 +1,879 @@
+\documentclass[11pt]{amsart}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usepackage[margin=1.15in]{geometry}
+\usepackage{microtype}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ip}[2]{\langle #1, #2\rangle}
+\newcommand{\tr}[2]{\tau_{#1#2}}
+\newcommand{\cyc}[3]{[#1#2#3]}
+\newcommand{\ac}[2]{\{#1,#2\}}
+\newcommand{\E}{\mathcal{E}}
+\DeclareMathOperator{\Sym}{Sym}
+\DeclareMathOperator{\ct}{ct}
+\DeclareMathOperator{\trace}{tr}
+% Young diagrams: \yd{3,2} draws rows of lengths 3 and 2
+\newcommand{\yd}[1]{\begin{tikzpicture}[scale=0.22,baseline=(current bounding box.center)]
+  \foreach \len [count=\r] in {#1} {\foreach \s in {1,...,\len} {\draw (\s,-\r) rectangle ++(1,-1);}}
+  \end{tikzpicture}}
+
+\title[The octopus inequality: an exposition]{The octopus inequality and its cases of equality:\\ an exposition}
+\author{Joe P. Chen}
+\date{December 26, 2026}
+
+\begin{document}
+
+\begin{abstract}
+The octopus inequality of Caputo, Liggett, and Richthammer compares two energies of a function of a
+permutation. It is the main technical step in their proof of Aldous' spectral gap conjecture. We give a proof
+that uses only permutations and elementary linear algebra. The strategy is that of Cesi, but a short argument
+with cosets of the Klein four-group replaces his use of character tables. We then answer two further questions:
+for which functions does equality hold, and how large is the difference of the two sides? The answers involve
+the representations of the symmetric group, and we explain the facts that we need. The
+inequality and the description of the cases of equality have been formalized in Lean~4.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+\subsection{The inequality}
+Let $W$ be a finite set of $n$ positions, and place $n$ particles with distinct labels on them, one on each
+position. We record a configuration as a permutation $\sigma$ of $W$: the particle at position $j$ has the label
+$\sigma(j)$. If we exchange the particles at positions $y$ and $z$, then $\sigma$ becomes $\sigma\,(y\,z)$, where
+$(y\,z)$ is a transposition. For a real function $f$ of the configuration, the \emph{energy} of $f$ on the pair
+$\{y,z\}$ is
+\[
+  \E_{yz}(f)=\sum_{\sigma\in \Sym(W)}\bigl(f(\sigma\,(y\,z))-f(\sigma)\bigr)^2 ,
+\]
+where $\Sym(W)$ is the group of permutations of $W$. It measures how much $f$ changes when these two particles are
+exchanged.
+
+Fix one position $x\in W$, the \emph{center}. We call the other positions the \emph{legs}, and we write
+$L=W\setminus\{x\}$. We give each leg $i$ a weight $w_i$.
+
+\begin{theorem}[Octopus inequality {\cite[Theorem~2.3]{CLR}}]\label{thm:main}
+Let $w_i\ge0$ for $i\in L$, and let $C=\sum_{i\in L}w_i>0$. For every $f\colon\Sym(W)\to\R$,
+\[
+  \sum_{\{i,j\}\subset L}\frac{w_iw_j}{C}\,\E_{ij}(f)\;\le\;\sum_{i\in L}w_i\,\E_{ix}(f),
+\]
+where the first sum is over unordered pairs of distinct legs.
+\end{theorem}
+
+On the right we have a star: the center is joined to each leg $i$ with weight $w_i$. On the left the center has
+been removed, and any two legs $i,j$ are joined with weight $w_iw_j/C$. See Figure~\ref{fig:star}. In the theory of
+electrical networks this is the \emph{star-mesh transformation}. The theorem says that it does not increase the
+energy. This permits an induction on the number of points, which is how the inequality is used
+in~\cite{CLR}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={circle,fill=white,draw,inner sep=1.6pt,font=\small}]
+  \begin{scope}
+    \node (x) at (0,0) {$x$};
+    \foreach \a/\n in {135/1,45/2,-45/3,-135/4} {\node (l\n) at (\a:1.3) {$\n$}; \draw (x)--(l\n);}
+  \end{scope}
+  \draw[->,thick] (1.9,0)--(2.9,0);
+  \begin{scope}[xshift=4.6cm]
+    \foreach \a/\n in {135/1,45/2,-45/3,-135/4} {\node (m\n) at (\a:1.3) {$\n$};}
+    \draw (m1)--(m2)--(m3)--(m4)--(m1); \draw (m1)--(m3); \draw (m2)--(m4);
+  \end{scope}
+\end{tikzpicture}
+\caption{The star with center $x$ and weights $w_i$, and the complete graph on the legs with weights $w_iw_j/C$.}
+\label{fig:star}
+\end{figure}
+
+\subsection{Warm-up: one particle}\label{sec:one}
+Suppose that $f$ depends only on the position of a single particle. Then $f$ is given by a function
+$g\colon W\to\R$, and up to a common factor the energy on $\{y,z\}$ is $(g(y)-g(z))^2$. In this case the inequality
+is elementary, because the difference of the two sides is a square:
+\begin{equation}\label{eq:one}
+  \sum_{i\in L}w_i(g(i)-g(x))^2-\sum_{\{i,j\}\subset L}\frac{w_iw_j}C(g(i)-g(j))^2
+  =\frac1C\Bigl(\sum_{i\in L}w_i(g(i)-g(x))\Bigr)^2 .
+\end{equation}
+To see this, put $a_i=g(i)-g(x)$ and expand $\sum_{\{i,j\}}w_iw_j(a_i-a_j)^2=C\sum_iw_ia_i^2-(\sum_iw_ia_i)^2$.
+Equality holds if and only if $g(x)$ is the weighted average $\frac1C\sum_iw_ig(i)$ of the values on the legs. We
+then say that $g$ is \emph{harmonic at $x$}.
+
+For functions of several particles, the difference of the two sides is no longer such a simple square, and this is
+why the inequality is difficult. Still, the one-particle case will be our guide twice. It suggests the
+strategy of the proof (Section~\ref{sec:red}). It also describes all cases of equality: these come from
+functions of several particles that are antisymmetric, and harmonic at $x$ in each variable
+(Section~\ref{sec:hooks}).
+
+\subsection{How to read this paper}
+This is an expository companion to the paper \emph{A short proof of the octopus inequality}. Both contain the same results, and the results have
+the same names in both. Here we give more motivation, more details, and more examples.
+
+Sections~\ref{sec:red}--\ref{sec:eq} contain the proof of the inequality and a first description of equality. They
+use only products of permutations, and symmetric matrices. Section~\ref{sec:rep} collects the facts about
+representations of the symmetric group that we use afterward, with examples. Section~\ref{sec:hooks} finds all
+functions for which equality holds, and ends with a second proof (Section~\ref{sec:straight}) that uses no facts about
+irreducible representations. Section~\ref{sec:size} studies the size of the difference.
+
+\section{Notation and strategy}\label{sec:red}
+
+\subsection{Permutations as operators}
+A permutation $\sigma$ acts on functions $f\colon\Sym(W)\to\R$ by $(\sigma f)(\pi)=f(\pi\sigma)$. This is a linear
+operator, and the operator of a product $\sigma\sigma'$ is the product of the operators. So we may add and multiply
+permutations as we do with matrices. For example, if $\tau$ is a transposition, then $1-\tau$ is the operator with
+$((1-\tau)f)(\pi)=f(\pi)-f(\pi\tau)$. (The set of all linear combinations of permutations is called the \emph{group
+algebra}.)
+
+We use the inner product $\ip fg=\sum_\pi f(\pi)g(\pi)$, and write $|f|^2=\ip ff$. The operator of $\sigma$ is
+orthogonal, so its adjoint is the operator of $\sigma^{-1}$. In particular, transpositions are self-adjoint. For a
+self-adjoint operator $A$, we write $A\ge0$ if $\ip f{Af}\ge0$ for all $f$, that is, if all eigenvalues of $A$ are
+nonnegative.
+
+For $i\ne j$ let $\tr ij$ be the transposition $(i\,j)$, and let $\tr ii=1$. Expanding the square in the definition of
+the energy, and using $\tr yz^2=1$, we find
+\begin{equation}\label{eq:energy}
+  \E_{yz}(f)=2|f|^2-2\ip f{\tr yzf}=2\,\ip f{(1-\tr yz)f} .
+\end{equation}
+
+\subsection{The operator \texorpdfstring{$D$}{D}}
+For $i,j\in L$, possibly equal, let
+\[
+  d_{ij}=(1-\tr ix)+(1-\tr jx)-(1-\tr ij)=1-\tr ix-\tr jx+\tr ij,
+  \qquad D=\sum_{i,j\in L}w_iw_j\,d_{ij}.
+\]
+By \eqref{eq:energy},
+\begin{equation}\label{eq:D}
+  \ip f{Df}=C\sum_{i\in L}w_i\,\E_{ix}(f)-\sum_{\{i,j\}\subset L}w_iw_j\,\E_{ij}(f).
+\end{equation}
+This is $C$ times the difference of the two sides in Theorem~\ref{thm:main}. So \emph{the octopus inequality says that
+$D\ge0$}.
+
+\subsection{The strategy}\label{sec:strategy}
+What does $D$ look like for one particle? By \eqref{eq:one}, its quadratic form is then a multiple of
+$(v,g)^2$, where $v$ is the vector with the coordinates
+\begin{equation}\label{eq:v}
+  v_i=w_i\ \ (i\in L),\qquad v_x=-C,
+\end{equation}
+and $(v,g)$ is the usual inner product in $\R^W$. In fact, $D$ acts on $g$ by $g\mapsto2(v,g)\,v$; this is the case
+$r=1$ of Theorem~\ref{thm:hook} below. Applying $D$ twice gives $D^2=2K\,D$ with
+\[
+  K=(v,v)=C^2+\sum_{i\in L}w_i^2 .
+\]
+For general functions this equation fails, but we shall prove one half of it:
+\begin{equation}\label{eq:goal}
+  D^2\le 2K\,D .
+\end{equation}
+This is enough. Indeed, $D^2\ge0$ because $D$ is self-adjoint. So \eqref{eq:goal} gives $2KD\ge D^2\ge0$, and $D\ge0$
+because $K>0$. The idea to work with the square of the operator is due to \cite{CLR} and, in the form that we use, to
+Cesi~\cite{Cesi}. The square is useful because its coefficients can be examined one at a time, as follows.
+
+\subsection{One monomial at a time}
+Both sides of \eqref{eq:goal} are polynomials of degree $4$ in the weights. Since the weights are nonnegative, it is
+enough that the coefficient of each monomial $w_iw_jw_kw_l$ in $2KD-D^2$ is an operator $\ge0$.
+
+Let us write this out. Put $c_{ij}=1$ if $i\ne j$, and $c_{ii}=2$, so that $K=\sum_{i,j\in L}w_iw_jc_{ij}$. Write
+$\ac ab=ab+ba$. For $i,j,k,l\in L$, some of which may coincide, let
+\[
+  B_{ij|kl}=2c_{ij}d_{kl}+2c_{kl}d_{ij}-\ac{d_{ij}}{d_{kl}}.
+\]
+Expanding the products gives $\sum_{i,j,k,l}w_iw_jw_kw_l\,B_{ij|kl}=4KD-2D^2$. The four legs $i,j,k,l$ can be divided
+into two pairs in three ways, and all three belong to the same monomial. So we add them up:
+\[
+  Q_{ijkl}=B_{ij|kl}+B_{ik|jl}+B_{il|jk}.
+\]
+The operator $Q_{ijkl}$ is self-adjoint, and it does not depend on the order of the four legs. The three parts have the
+same weighted sum, since they differ only in the names of the indices. Hence
+\begin{equation}\label{eq:sum}
+  \sum_{i,j,k,l\in L}w_iw_jw_kw_l\,Q_{ijkl}=12KD-6D^2=6\,(2KD-D^2).
+\end{equation}
+So \eqref{eq:goal}, and with it Theorem~\ref{thm:main}, follows from the next statement. It no longer contains the
+weights, and it involves at most five points: the center, and four legs.
+
+\begin{proposition}[Positivity]\label{prop:Q}
+$Q_{ijkl}\ge0$ for all $i,j,k,l\in L$.
+\end{proposition}
+
+We prove this in two steps. In Section~\ref{sec:table} we multiply out $Q_{ijkl}$. In Section~\ref{sec:pos} we see why
+the result is $\ge0$.
+
+\section{Multiplying out \texorpdfstring{$Q$}{Q}}\label{sec:table}
+
+\subsection{Products of two transpositions}
+All products in $Q_{ijkl}$ are products of two transpositions. There are three cases. If the two transpositions are
+equal, the product is $1$. If they are disjoint, they commute, and the product is a \emph{double transposition}
+$\tr ij\tr kl$. If they have one point in common, the product is a $3$-cycle, and the product in the other order is the
+inverse $3$-cycle. For distinct $i,j,k$ we write $\cyc ijk$ for the sum of the two $3$-cycles on $\{i,j,k\}$. So
+\begin{equation}\label{eq:rel}
+  \tr ij^2=1,\qquad \ac{\tr ij}{\tr kl}=2\tr ij\tr kl,\qquad \ac{\tr ij}{\tr jk}=\cyc ijk
+\end{equation}
+for distinct indices. Note that $\cyc ijk$ does not depend on the order of $i,j,k$: any two of the three transpositions
+of $\{i,j,k\}$ give the same result.
+
+\subsection{The building block}
+For a set $S=\{a,b,c,e\}$ of four points of $W$ there are three double transpositions and eight $3$-cycles. Let
+\[
+  N(S)=1+\tr ab\tr ce+\tr ac\tr be+\tr ae\tr bc,\qquad
+  p(S)=2N(S)-\bigl(\cyc abc+\cyc abe+\cyc ace+\cyc bce\bigr).
+\]
+The four permutations in $N(S)$ form a group $V$, the \emph{Klein four-group}. The bracket in $p(S)$ is the sum of the
+eight $3$-cycles on $S$. For points $a,b,c,e\in W$ we also write $p(a,b,c,e)=p(\{a,b,c,e\})$ if they are distinct, and $p(a,b,c,e)=0$ if two of them coincide.
+With this convention, one formula gives $Q_{ijkl}$ in all cases.
+
+\begin{lemma}[Values of $Q$]\label{lem:table}
+For all $i,j,k,l\in L$, distinct or not,
+\begin{equation}\label{eq:four}
+  Q_{ijkl}=p(i,j,k,x)+p(i,j,l,x)+p(i,k,l,x)+p(j,k,l,x)-p(i,j,k,l).
+\end{equation}
+In particular, $Q_{ijkl}=0$ if the legs take at most two different values, and $Q_{iikl}=2\,p(i,k,l,x)$.
+\end{lemma}
+
+\begin{proof}
+This is a direct computation with \eqref{eq:rel}. Readers may skip it on a first reading. Both sides of \eqref{eq:four} are
+symmetric in $i,j,k,l$. If the legs take at most two different values, then all terms on the right are $0$. For the legs $i,i,k,l$ with distinct
+$i,k,l$, the right side is $2\,p(i,k,l,x)$. So we must compute $Q$ in each case. Note that $d_{ii}=2(1-\tr ix)$, because $\tr ii=1$. The legs can take one,
+two, three, or four different values.
+
+\emph{One value.} Since $(1-\tr ix)^2=2(1-\tr ix)$, we have $d_{ii}^2=4d_{ii}$, so
+$Q_{iiii}=3(8d_{ii}-2d_{ii}^2)=0$.
+
+\emph{Two values, $iiij$.} All three pairings give $B_{ii|ij}$. We have
+$\ac{\tr ix}{d_{ij}}=2\tr ix-2-\cyc ijx+\cyc ijx=2\tr ix-2$. Therefore
+$\ac{d_{ii}}{d_{ij}}=4d_{ij}-2\ac{\tr ix}{d_{ij}}=4d_{ij}+2d_{ii}$, and
+$B_{ii|ij}=4d_{ij}+2d_{ii}-\ac{d_{ii}}{d_{ij}}=0$.
+
+\emph{Two values, $iijj$.} Here $Q_{iijj}=B_{ii|jj}+2B_{ij|ij}$. First,
+\[
+  \ac{d_{ii}}{d_{jj}}=4\bigl(2-2\tr ix-2\tr jx+\cyc ijx\bigr)=4d_{ii}+4d_{jj}-8+4\cyc ijx,
+\]
+so $B_{ii|jj}=8-4\cyc ijx$. Second, $d_{ij}^2=4+2\tr ij-2\tr ix-2\tr jx-\cyc ijx$, so
+$B_{ij|ij}=4d_{ij}-2d_{ij}^2=-4+2\cyc ijx$. The sum is $0$.
+
+\emph{Three values.} Here $Q_{iikl}=B_{ii|kl}+2B_{ik|il}$. From
+$\ac{\tr ix}{d_{kl}}=2\tr ix-\cyc ikx-\cyc ilx+2\tr ix\tr kl$ we get
+\[
+  B_{ii|kl}=4d_{kl}+2d_{ii}-\bigl(4d_{kl}-2\ac{\tr ix}{d_{kl}}\bigr)
+  =4+4\tr ix\tr kl-2\cyc ikx-2\cyc ilx .
+\]
+Next, write $d_{ik}=1+a$ and $d_{il}=1+b$, so that
+$B_{ik|il}=2d_{ik}+2d_{il}-\ac{d_{ik}}{d_{il}}=2-\ac ab$. In $\ac ab$, the terms
+$\pm\cyc ikx$ cancel, the terms $\pm\cyc ilx$ cancel, and $\ac{\tr ix}{\tr ix}=2$. The remaining terms give
+\[
+  \ac ab=2+\cyc ikl+\cyc klx-2\tr ik\tr lx-2\tr il\tr kx .
+\]
+Hence $B_{ik|il}=2\tr ik\tr lx+2\tr il\tr kx-\cyc ikl-\cyc klx$. Adding up,
+\[
+  Q_{iikl}=4N(\{i,k,l,x\})-2\bigl(\cyc ikx+\cyc ilx+\cyc ikl+\cyc klx\bigr)=2\,p(\{i,k,l,x\}).
+\]
+
+\emph{Four values.} Write $d_{ij}=1+a$ and $d_{kl}=1+b$. As before, $B_{ij|kl}=2-\ac ab$, and
+\[
+  \ac ab=2\tr ij\tr kl-2\tr ij(\tr kx+\tr lx)-2\tr kl(\tr ix+\tr jx)
+    +\cyc ikx+\cyc ilx+\cyc jkx+\cyc jlx .
+\]
+We add up the three pairings. Put $N=N(\{i,j,k,l\})$. In the sum over the three pairings, each of the twelve double transpositions
+that move $x$ occurs once, and each pair of legs is separated by exactly two pairings. Thus
+\begin{equation}\label{eq:QM}
+  Q_{ijkl}=6-2(N-1)+2M=8-2N+2M,\qquad
+  M=\sum_{\substack{\text{double transp.}\\ \text{moving }x}}\!\!\pi\;-\!\!\sum_{\{a,b\}\subset\{i,j,k,l\}}\!\!\cyc abx .
+\end{equation}
+On the other hand, let $R$ be the sum of the eight $3$-cycles on $\{i,j,k,l\}$. Each double transposition
+that moves $x$, and each $3$-cycle on three legs, lies in one of the four sets $S\ni x$. Each $\cyc abx$
+lies in two of them. Hence the sum of $p(S)$ over these sets is $8+2M-R$. Subtracting
+$p(\{i,j,k,l\})=2N-R$ gives $8-2N+2M$. This is \eqref{eq:four} for distinct legs.
+\end{proof}
+
+\section{Why \texorpdfstring{$Q$}{Q} is nonnegative}\label{sec:pos}
+
+\subsection{The operator \texorpdfstring{$N$}{N}}
+Everything follows from two properties of the sum $N$ of the elements of $V$.
+
+First, multiplication by an element of $V$ only permutes the four terms of $N$. So $\nu N=N\nu=N$ for $\nu\in V$, and
+$N^2=4N$. Taking $\nu=\tr ij\tr kl$ and multiplying $\tr ij\tr klN=N$ by $\tr ij$, we get
+\begin{equation}\label{eq:coset}
+  \tr kl\,N=\tr ij\,N .
+\end{equation}
+In words: \emph{in front of $N$, a transposition may be replaced by the complementary one}. (In the language of group
+theory, $\tr ij$ and $\tr kl$ represent the same coset of $V$.)
+
+Second, conjugation by a permutation of $S$ only permutes the three double transpositions. So $N$ commutes with every
+permutation of $S$. Clearly $N$ is self-adjoint. We collect these facts, and add the formula for $p(S)$ that explains why it is $\ge0$.
+
+\begin{lemma}[Klein four-group]\label{lem:p}
+Let $S=\{i,j,k,l\}$ be a set of four points of $W$, and let $N=N(S)$. Then
+\begin{enumerate}
+\item[(a)] $N$ is self-adjoint, $N^2=4N$, and $N$ commutes with every permutation of $S$;
+\item[(b)] $\tr ij N=\tr kl N$;
+\item[(c)] $p(S)=N(\tr ij-\tr ik)^2$; consequently $p(S)\ge0$ and $p(S)N=4p(S)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We have already seen (a) and (b). For (c), we have $(\tr ij-\tr ik)^2=2-\cyc ijk$, so $N(\tr ij-\tr ik)^2=2N-N\cyc ijk$. The product $N\cyc ijk$ is a sum of $4\cdot2=8$
+permutations. We claim that they are the eight $3$-cycles on $S$, each once. This gives the formula. To prove the claim,
+let $\gamma$ be one of the two $3$-cycles on $\{i,j,k\}$. All the products $\nu\gamma^{\pm1}$ with $\nu\in V$ are even
+permutations of $S$. None of them lies in $V$, because $\gamma^{\pm1}\notin V$. The even permutations of $S$ outside $V$ are the
+eight $3$-cycles. Finally, the eight products are distinct: $\nu\gamma=\nu'\gamma$ gives $\nu=\nu'$, and
+$\nu\gamma=\nu'\gamma^{-1}$ gives $\gamma^2\in V$, which is false.
+
+Now let $\delta=\tr ij-\tr ik$. This is self-adjoint and commutes with $N$. Since $N^2=4N$,
+\begin{equation}\label{eq:psq}
+  4\,\ip f{p(S)f}=\ip f{N^2\delta^2f}=|N\delta f|^2\ge0,
+\end{equation}
+and $p(S)N=N\delta^2N=N^2\delta^2=4p(S)$.
+\end{proof}
+
+By Lemma~\ref{lem:table}, this already proves $Q_{ijkl}\ge0$ if some of the legs coincide. For distinct legs there is a
+negative term, $-p(\{i,j,k,l\})$, and we need one more observation.
+
+\subsection{Distinct legs}
+
+\begin{lemma}[Cancellation]\label{lem:QN}
+Let $i,j,k,l$ be distinct legs, and let $N=N(\{i,j,k,l\})$. Then $Q_{ijkl}N=0$.
+\end{lemma}
+
+\begin{proof}
+We use the formula $Q_{ijkl}=8-2N+2M$ from \eqref{eq:QM}. Recall that $M$ is the sum of the double transpositions that move
+$x$, minus the sum of the $\cyc abx$. We first show that $MN=0$.
+
+Collect the terms of $M$ according to a transposition $\tr cx$ at the left end, where $c$ is one of the four legs. The
+double transpositions are $\tr cx\tr ab$, where $\{a,b\}$ does not contain $c$. The $3$-cycles on $\{a,c,x\}$ are $\tr cx\tr ac$
+and $\tr ax\tr ac$; we put the first with $c$, and the second with $a$. Then
+\[
+  M=\sum_{c}\tr cx\Bigl(\sum_{\{a,b\}\not\ni c}\tr ab-\sum_{a\ne c}\tr ac\Bigr).
+\]
+For fixed $c$, the first sum is over the three pairs of legs without $c$, and the second sum is over the three pairs with
+$c$. These are complementary to each other. For example, if $c=i$, then the bracket is
+\[
+  (\tr kl-\tr ij)+(\tr jl-\tr ik)+(\tr jk-\tr il).
+\]
+By \eqref{eq:coset}, each difference gives $0$ when it is multiplied by $N$ from the right. So $MN=0$. Since $N^2=4N$, we get
+$Q_{ijkl}N=8N-2N^2+2MN=8N-8N+0=0$.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:Q}]
+If some of the legs coincide, then $Q_{ijkl}$ is $0$ or $2p(S)$ for some $S$ by Lemma~\ref{lem:table}, and $p(S)\ge0$ by
+Lemma~\ref{lem:p}.
+
+Let the legs be distinct. Write $Q=Q_{ijkl}$, $p=p(\{i,j,k,l\})$, and $N=N(\{i,j,k,l\})$. By Lemma~\ref{lem:table}, $Q$ is a sum of
+four operators $p(S)\ge0$, minus $p$. The idea is to replace a given $f$ by a function $g$ that $p$ does not see, without
+changing the value of the quadratic form of $Q$ except for a factor. We take
+\[
+  g=(4-N)f .
+\]
+By Lemma~\ref{lem:QN}, $QN=0$. Taking adjoints, $NQ=0$. Therefore $(4-N)Q(4-N)=16Q$, that is,
+$\ip g{Qg}=16\,\ip f{Qf}$. On the other hand, $pg=4pf-pNf=0$ by Lemma~\ref{lem:p}. So the negative term disappears:
+\[
+  16\,\ip f{Qf}=\ip g{Qg}=\sum_{\substack{S\subset\{i,j,k,l,x\}\\ |S|=4,\ x\in S}}\ip g{p(S)g}\ge0. \qedhere
+\]
+\end{proof}
+
+This completes the proof of the octopus inequality.
+
+\section{Equality: a first description}\label{sec:eq}
+
+The proof gives more than the inequality.
+
+\begin{theorem}[Bounds and equality]\label{thm:eq}
+Let $w_i\ge0$ and $C>0$. For every $f$,
+\begin{equation}\label{eq:bounds}
+  \frac{|Df|^2}{2K}\;\le\;\ip f{Df}\;\le\;2K|f|^2 .
+\end{equation}
+Equality holds in the octopus inequality if and only if $Df=0$.
+\end{theorem}
+
+\begin{proof}
+The lower bound is \eqref{eq:goal}. By \eqref{eq:goal}, an eigenvalue $d$ of $D$ satisfies $d^2\le2Kd$, so $0\le d\le2K$. This
+gives the upper bound. If equality holds in the octopus inequality, then $\ip f{Df}=0$ by \eqref{eq:D}, so $|Df|^2=0$ by the lower
+bound. The converse is clear.
+\end{proof}
+
+If some weights vanish, then the corresponding legs do not occur in $D$. We may then freeze the particles on these legs, and
+look at the remaining positions only. So from now on we assume that \emph{all weights are positive}.
+
+\begin{proposition}[The space $\mathcal H$]\label{prop:ker}
+Let all weights be positive, and let
+\[
+  \mathcal H=\{f\colon\Sym(W)\to\R:\ p(S)f=0\text{ for all four-point sets }S\subset W\}.
+\]
+The following are equivalent: \textup{(a)} $|Df|^2=2K\ip f{Df}$; \textup{(b)} $p(S)f=0$ for all four-point sets $S$ that contain
+$x$; \textup{(c)} $f\in\mathcal H$. If equality holds in the octopus inequality for $f$, then $f\in\mathcal H$.
+\end{proposition}
+
+\begin{proof}
+By \eqref{eq:sum}, (a) means that $\sum w_iw_jw_kw_l\ip f{Q_{ijkl}f}=0$. All terms are nonnegative and
+all weights are positive, so (a) means that $\ip f{Q_{ijkl}f}=0$ for all legs.
+
+\emph{\textup{(a)} implies \textup{(b)}.} Take $Q_{iikl}=2p(i,k,l,x)$. We get $\ip f{p(S)f}=0$ for all $S\ni x$. By \eqref{eq:psq},
+$N\delta f=0$, so $4p(S)f=\delta N(N\delta f)=0$.
+
+\emph{\textup{(b)} implies \textup{(a)} and \textup{(c)}.} By Lemma~\ref{lem:table}, $\ip f{Q_{ijkl}f}=-\ip f{p(i,j,k,l)f}\le0$. By
+Proposition~\ref{prop:Q} it is also $\ge0$. So both numbers are $0$. This is (a), and $p(i,j,k,l)f=0$ follows as in the first step.
+
+Clearly (c) implies (b). If equality holds in the octopus inequality, then $Df=0$, and both sides of (a) are $0$.
+\end{proof}
+
+The space $\mathcal H$ does not depend on the weights or on the choice of $x$. On $\mathcal H$ we have $D^2=2KD$, exactly as for one
+particle, so the only eigenvalues of $D$ are $0$ and $2K$. For equality, $f$ must belong to $\mathcal H$ and have the eigenvalue $0$. To describe
+$\mathcal H$, we use the representations of the symmetric group.
+
+We record one more consequence of the computation, which we need in Section~\ref{sec:size}.
+
+\begin{proposition}[Closed form]\label{prop:closed}
+For $T\subset L$ let $w_T=\prod_{i\in T}w_i$. Then
+\begin{equation}\label{eq:closed}
+  2KD-D^2=4\Bigl(C\sum_{\substack{T\subset L\\|T|=3}}w_T\,p(T\cup\{x\})
+     -\sum_{\substack{F\subset L\\|F|=4}}w_F\,p(F)\Bigr).
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Insert \eqref{eq:four} into \eqref{eq:sum}. Each of the first four terms of \eqref{eq:four} contains only three of the four legs. The sum
+over the remaining leg gives the factor $C$, and the sum over the other three legs contains each set $T$ in $6$ orders. So these terms give
+$4\cdot6\,C\sum_Tw_T\,p(T\cup\{x\})$. The last term contains each set $F$ in $24$ orders. Now divide by $6$.
+\end{proof}
+
+\section{What we need about representations}\label{sec:rep}
+
+This section contains no new results. We explain the language, and list the facts that we use. For proofs
+see~\cite{FH,OV}.
+
+\subsection{Representations}
+A \emph{representation} of $\Sym(W)$ is a finite-dimensional vector space on which the permutations act by linear operators, such
+that products of permutations go to products of operators. The space of functions $f\colon\Sym(W)\to\R$ is an example. Another one is
+$\R^W$, where the basis vector $e_a$ goes to $e_{\sigma(a)}$. Every linear combination of permutations, such as $D$ or $p(S)$, acts on
+every representation.
+
+A representation is \emph{irreducible} if it is not $\{0\}$ and if no subspaces other than $\{0\}$ and the whole space are preserved by
+all permutations. Irreducible representations are the smallest building blocks: every representation is a direct sum of
+irreducible ones. So to understand $D$, it is enough to understand it on each irreducible representation. One may compare this with
+Fourier series, where the functions $e^{ikt}$ play the role of the building blocks.
+
+\subsection{Young diagrams}
+The irreducible representations of $\Sym(W)$ correspond to the partitions $\lambda$ of $n$, that is, to the ways to write
+$n=\lambda_1+\lambda_2+\dotsb$ with $\lambda_1\ge\lambda_2\ge\dotsb>0$. We draw $\lambda$ as a \emph{Young diagram} with $\lambda_1$ boxes in
+the first row, $\lambda_2$ boxes in the second row, and so on. The representation is called $V^\lambda$. Exponents denote
+repetition: $(2,1^2)=(2,1,1)$. Here are the diagrams for $n=4$, with the dimensions of the representations.
+\[
+\renewcommand{\arraystretch}{1.6}
+\begin{array}{c@{\qquad}c@{\qquad}c@{\qquad}c@{\qquad}c}
+  (4) & (3,1) & (2,2) & (2,1^2) & (1^4)\\
+  \yd{4} & \yd{3,1} & \yd{2,2} & \yd{2,1,1} & \yd{1,1,1,1}\\
+  1 & 3 & 2 & 3 & 1
+\end{array}
+\]
+The representation of $(n)$ is the \emph{trivial} one, where every permutation acts by $1$. For $(1^n)$, a permutation acts by its
+sign. The representation of $(n-1,1)$ is the subspace
+\begin{equation}\label{eq:U}
+  U=\Bigl\{g\in\R^W:\ \sum_{a\in W}g(a)=0\Bigr\}.
+\end{equation}
+
+A \emph{hook} is a partition $(n-r,1^r)$ with $0\le r\le n-1$. Its diagram consists of one row and one column. For $n=4$, all
+partitions but $(2,2)$ are hooks. In general, $\lambda$ is a hook if and only if its diagram does not contain the $2\times2$
+square.
+
+\subsection{The facts}
+\begin{enumerate}
+\item[(F1)] \emph{Functions.} In the space of functions on $\Sym(W)$, each $V^\lambda$ occurs $\dim V^\lambda$ times. The sum of all
+subspaces of type $V^\lambda$ is called the \emph{isotypic component} of $\lambda$, and the space of functions is the orthogonal sum
+of these components.
+\item[(F2)] \emph{Branching rule.} Let $\Sym(W\setminus\{a\})$ be the group of the permutations that fix a point $a$. As a representation
+of this smaller group, $V^\lambda$ is the direct sum of the $V^{\lambda\setminus b}$, where $b$ runs over the boxes that can be removed from
+$\lambda$ so that a Young diagram remains. For example, $V^{(3,2)}$ becomes $V^{(2,2)}\oplus V^{(3,1)}$.
+\item[(F3)] \emph{Contents.} The \emph{content} of the box in row $r$ and column $s$ is $c(b)=s-r$. Let $\ct(\lambda)$ be the sum of the contents of all
+boxes of $\lambda$. Then the sum of all $\binom n2$ transpositions acts on $V^\lambda$ as multiplication by $\ct(\lambda)$.
+\item[(F4)] \emph{Jucys--Murphy element.} The sum of the $n-1$ transpositions that move $x$ acts on the summand $V^{\lambda\setminus b}$ in (F2), for
+$a=x$, as multiplication by $c(b)$.
+\end{enumerate}
+For example, $\ct((3,1))=0+1+2-1=2$, and the removable boxes of $(3,1)$ have the contents $2$ and $-1$.
+
+\subsection{The meaning of \texorpdfstring{$p(S)$}{p(S)}}
+Let $S$ have four points. The operator $p(S)$ involves only permutations of $S$, so we look at the irreducible representations of
+$\Sym(S)$, which are listed above. Let $e_V=\frac14N(S)$ be the average of the elements of $V$, and let $e_A$ be the average of
+the $12$ even permutations of $S$. Such averages over a group are projections onto the vectors that are fixed by the group. The sum of the
+eight $3$-cycles is $12e_A-4e_V$, so
+\[
+  p(S)=8e_V-(12e_A-4e_V)=12\,(e_V-e_A).
+\]
+The group $V$ fixes all vectors in the representations of $(4)$, $(1^4)$, and $(2,2)$, and no vector other than $0$ in the two
+representations of dimension $3$. The even permutations fix all vectors in $(4)$ and $(1^4)$, and no vector other than $0$ in the
+others. So \emph{$p(S)$ is $12$ times the projection onto the part of type $(2,2)$.}
+
+\begin{proposition}[Only hooks]\label{prop:hooks}
+The space $\mathcal H$ is the sum of the isotypic components of the hooks. If all weights are positive and $\lambda$ is not a hook,
+then all eigenvalues of $D$ on $V^\lambda$ lie strictly between $0$ and $2K$.
+\end{proposition}
+
+\begin{proof}
+Consider the vectors $y\in V^\lambda$ with $p(S)y=0$ for all four-point sets $S$. Since $\sigma p(S)\sigma^{-1}=p(\sigma(S))$, they form a
+subspace that is preserved by all permutations. As $V^\lambda$ is irreducible, the subspace is $V^\lambda$ or $\{0\}$. It is $V^\lambda$ if and only
+if $V^\lambda$ contains no part of type $(2,2)$ when we restrict it to the permutations of four points. By repeated use of the branching rule,
+these parts correspond to the diagrams with four boxes that are left when we remove boxes from $\lambda$ one by one. The diagram $(2,2)$ can
+be reached if and only if $\lambda$ contains the $2\times2$ square, that is, if and only if $\lambda$ is not a hook. This proves the first claim.
+
+Proposition~\ref{prop:ker} is valid in every representation with an invariant inner product, with the same proof. If $y\in V^\lambda$ is an
+eigenvector of $D$ with the eigenvalue $0$ or $2K$, then $|Dy|^2=2K\ip y{Dy}$, so $p(S)y=0$ for all $S$. If $\lambda$ is not a hook, this
+gives $y=0$, which is impossible.
+\end{proof}
+
+Hence only hooks can contribute to a function with equality. It remains to understand the hooks.
+
+\section{Hooks: several particles with signs}\label{sec:hooks}
+
+\subsection{Antisymmetric functions}
+We return to the picture of particles. Let $r\ge1$, and let $G(q_1,\dots,q_r)$ be a real function of $r$ positions. We call $G$
+\emph{antisymmetric} if it changes sign when two of its arguments are exchanged. In particular, $G=0$ if two arguments are equal. Let
+$\Lambda^r$ be the space of these functions, and let $\Lambda^0=\R$. For $r=1$ we get all functions on $W$. In
+physics, such functions describe $r$ \emph{fermions}. In algebra, $\Lambda^r$ is the $r$-th \emph{exterior power} of $\R^W$. The permutations
+act by $(\sigma G)(q_1,\dots,q_r)=G(\sigma^{-1}(q_1),\dots,\sigma^{-1}(q_r))$.
+
+The link with hooks is the following fact.
+\begin{enumerate}
+\item[(F5)] Let $U$ be the space \eqref{eq:U}, and let $\Lambda^rU$ be the subspace of all $G\in\Lambda^r$ with
+\[
+  \sum_{q\in W}G(q,q_2,\dots,q_r)=0\qquad\text{for all }q_2,\dots,q_r .
+\]
+This is the irreducible representation $V^{(n-r,1^r)}$ \cite[Exercise~4.6]{FH}. Its dimension is $\binom{n-1}r$.
+Moreover, $\Lambda^r$ is isomorphic to $\Lambda^rU\oplus\Lambda^{r-1}U$, so only hooks occur in $\Lambda^r$.
+\end{enumerate}
+
+\subsection{Two operations}
+For a function $u$ on $W$ there is an operation that removes a particle, and one that adds a particle:
+\begin{align*}
+  (\iota_uG)(q_2,\dots,q_r)&=\sum_{q\in W}u(q)\,G(q,q_2,\dots,q_r),\\
+  (\varepsilon_uG)(q_0,\dots,q_r)&=\sum_{k=0}^r(-1)^k\,u(q_k)\,G(q_0,\dots,\widehat{q_k},\dots,q_r),
+\end{align*}
+where the hat means that $q_k$ is left out, and $\iota_uG=0$ for $r=0$. The results are again antisymmetric. One also writes $u\wedge G$ for
+$\varepsilon_uG$. For functions of one position, $(u\wedge u')(q_0,q_1)=u(q_0)u'(q_1)-u(q_1)u'(q_0)$.
+
+These operations satisfy
+\begin{equation}\label{eq:car}
+  \varepsilon_u\varepsilon_{u'}=-\varepsilon_{u'}\varepsilon_u,\qquad \varepsilon_u^2=0,\qquad \iota_u^2=0,\qquad
+  \iota_u\varepsilon_{u'}+\varepsilon_{u'}\iota_u=(u,u'),
+\end{equation}
+where $(u,u')=\sum_qu(q)u'(q)$. For the last relation, compute $\iota_u\varepsilon_{u'}G$ from the definitions. The term $k=0$ gives
+$(u,u')\,G$, and the other terms give $-\varepsilon_{u'}\iota_uG$. The other relations follow in the same way from the antisymmetry.
+
+\subsection{The operator \texorpdfstring{$D$}{D} on hooks}
+Recall the vector $v$ from \eqref{eq:v}. If $e_a$ is the function that is $1$ at $a$ and $0$ elsewhere, then
+$v=\sum_{i\in L}w_i(e_i-e_x)$. For a subspace $U'\subset\R^W$, let $\Lambda^r(U')$ be the space that is spanned by the products $u_1\wedge\dots\wedge u_r$
+with $u_1,\dots,u_r\in U'$. For $U'=U$ this is the space $\Lambda^rU$ in (F5).
+
+\begin{theorem}[$D$ on hooks]\label{thm:hook}
+On the space $\Lambda^r$ of antisymmetric functions of $r$ positions,
+\[
+  D=2\,\varepsilon_v\iota_v .
+\]
+Consequently $D^2=2KD$, and $DG=0$ if and only if $\iota_vG=0$. On the hook $\Lambda^rU$, the operator $D/(2K)$ is the orthogonal projection
+onto $v\wedge\Lambda^{r-1}U$, with kernel $\Lambda^r(v^\perp)$, where $v^\perp$ is the orthogonal complement of $v$ in $U$. The eigenvalue $0$
+has the multiplicity $\binom{n-2}r$, and the eigenvalue $2K$ has the multiplicity $\binom{n-2}{r-1}$.
+\end{theorem}
+
+For $r=1$ this says $Dg=2(v,g)\,v$, as we announced in Section~\ref{sec:strategy}.
+
+\begin{proof}
+\emph{Step 1: one transposition.} Let $a\ne b$ and $u=e_a-e_b$. For a function $m$ of one position,
+\[
+  \tr abm=m-(u,m)\,u,
+\]
+because exchanging the values $m(a)$ and $m(b)$ means that we subtract $m(a)-m(b)$ at $a$ and add it at $b$. We claim that for all $r$
+\begin{equation}\label{eq:refl}
+  \tr ab=1-\varepsilon_u\iota_u\quad\text{on }\Lambda^r .
+\end{equation}
+Both sides are the identity for $r=0$. Suppose that they agree on $G$. We show that they agree on $m\wedge G$. This proves the claim, since these
+functions span $\Lambda^{r+1}$. By \eqref{eq:car} and $u\wedge u\wedge\iota_uG=0$,
+\begin{align*}
+  \tr ab(m\wedge G)&=(\tr abm)\wedge(\tr abG)=(m-(u,m)u)\wedge(G-u\wedge\iota_uG)\\
+  &=m\wedge G-(u,m)\,u\wedge G+u\wedge m\wedge\iota_uG\\
+  &=m\wedge G-u\wedge\bigl((u,m)\,G-m\wedge\iota_uG\bigr)=(1-\varepsilon_u\iota_u)(m\wedge G).
+\end{align*}
+
+\emph{Step 2: the sum.} Let $u_i=e_i-e_x$ for $i\in L$. Then $e_i-e_j=u_i-u_j$. We insert \eqref{eq:refl} into the definition of $d_{ij}$. Since
+$\varepsilon_u$ and $\iota_u$ are linear in $u$,
+\[
+  d_{ij}=\varepsilon_{u_i}\iota_{u_i}+\varepsilon_{u_j}\iota_{u_j}
+     -(\varepsilon_{u_i}-\varepsilon_{u_j})(\iota_{u_i}-\iota_{u_j})
+  =\varepsilon_{u_i}\iota_{u_j}+\varepsilon_{u_j}\iota_{u_i}.
+\]
+Now multiply by $w_iw_j$ and sum over $i$ and $j$. As $v=\sum_iw_iu_i$, both terms give $\varepsilon_v\iota_v$.
+
+\emph{Step 3: consequences.} We have $(v,v)=K$. By \eqref{eq:car},
+$\iota_v\varepsilon_v\iota_v=(K-\varepsilon_v\iota_v)\iota_v=K\iota_v$. This gives $D^2=4\varepsilon_v\iota_v\varepsilon_v\iota_v=2KD$. If $DG=0$, then
+$0=\iota_v\varepsilon_v\iota_vG=K\iota_vG$, so $\iota_vG=0$. The converse is clear.
+
+\emph{Step 4: the hook $\Lambda^rU$.} The coordinates of $v$ have the sum $C-C=0$, so $v\in U$. Choose a basis of $U$ that consists of $v$ and
+of $n-2$ vectors of $v^\perp$. The products of $r$ different basis vectors form a basis of $\Lambda^rU$. If $y$ is a product of vectors of
+$v^\perp$, then $\iota_vy=0$ by \eqref{eq:car}, so $Dy=0$ and $D(v\wedge y)=2v\wedge\iota_v(v\wedge y)=2K\,v\wedge y$. So the products without
+$v$ span the eigenspace of $0$, and the products with $v$ span the eigenspace of $2K$. There are $\binom{n-2}r$ of the first kind, and
+$\binom{n-2}{r-1}$ of the second kind.
+\end{proof}
+
+The condition $\iota_vG=0$ has a simple meaning. Written out, it is the equation \eqref{eq:harm} below. It says that $G$ is harmonic at $x$ as
+a function of one of its variables, when the others are fixed. By antisymmetry, the choice of the variable does not matter. For $r=0$ there is no
+condition.
+
+\subsection{All cases of equality}
+We now go back to functions on $\Sym(W)$. Choose $r$ labels $a_1,\dots,a_r\in W$. In the configuration $\sigma$, the particle with the label $a$
+is at the position $\sigma^{-1}(a)$. So a function $G$ of $r$ positions gives a function of $\sigma$, by \eqref{eq:fG} below. For $r=0$ this is a constant.
+
+\begin{theorem}[Cases of equality]\label{thm:equality}
+Let all weights be positive. Equality holds in the octopus inequality for $f\colon\Sym(W)\to\R$ if and only if $f$ is a linear combination of
+functions
+\begin{equation}\label{eq:fG}
+  \sigma\mapsto G\bigl(\sigma^{-1}(a_1),\dots,\sigma^{-1}(a_r)\bigr),\qquad 0\le r\le n-1,\quad a_1,\dots,a_r\in W,
+\end{equation}
+where $G$ is antisymmetric, and harmonic at $x$ in each variable:
+\begin{equation}\label{eq:harm}
+  G(x,q_2,\dots,q_r)=\frac1C\sum_{i\in L}w_i\,G(i,q_2,\dots,q_r)\qquad\text{for all }q_2,\dots,q_r\in W .
+\end{equation}
+The space of these functions $f$ has dimension $\binom{2n-3}{n-2}$.
+\end{theorem}
+
+\begin{proof}
+The right side of \eqref{eq:fG} is $(\sigma G)(a_1,\dots,a_r)$. If we replace $\sigma$ by $\sigma\tau$, then $G$ is replaced by $\tau G$. So the operator $D$ on functions
+$f$ of this form corresponds to $D$ on $\Lambda^r$: if $f$ belongs to $G$, then $Df$ belongs to $DG$. If $G$ satisfies \eqref{eq:harm}, then $DG=0$, so
+$Df=0$, and equality holds by Theorem~\ref{thm:eq}.
+
+Conversely, let equality hold for $f$. Then $Df=0$, and $f\in\mathcal H$, so $f$ is a sum of functions $f_r$ in the isotypic components of the hooks
+$(n-r,1^r)$. Since $D$ preserves these components, $Df_r=0$. By a general fact about irreducible representations, every function in the isotypic component of
+$V^\lambda$ is a linear combination of functions $\sigma\mapsto\ell(\sigma y)$ with $y\in V^\lambda$ and $\ell$ a linear functional on $V^\lambda$, and we may choose
+finitely many linearly independent functionals $\ell_k$ and write it uniquely as $\sum_k\ell_k(\sigma y_k)$. For $V^\lambda=\Lambda^rU$, applying
+$D$ gives $\sum_k\ell_k(\sigma Dy_k)=0$, so $Dy_k=0$ by uniqueness. Linear functionals on $\Lambda^rU$ are linear combinations of the evaluations
+$G\mapsto G(a_1,\dots,a_r)$. This proves the first claim.
+
+For the dimension, the solutions $y\in\Lambda^rU$ of $\iota_vy=0$ form the eigenspace of $0$ in Theorem~\ref{thm:hook}, of dimension $\binom{n-2}r$. There
+are $\dim\Lambda^rU=\binom{n-1}r$ functionals $\ell_k$. The total is
+\[
+  \sum_{r=0}^{n-1}\binom{n-1}{r}\binom{n-2}{r}=\sum_{r\ge0}\binom{n-1}{r}\binom{n-2}{n-2-r}=\binom{2n-3}{n-2}. \qedhere
+\]
+\end{proof}
+
+\begin{remark}[Matrices]\label{rem:matrix}
+Let $f(\sigma)=\sum_{j\in W}A(\sigma(j),j)$ for a real matrix $A$. A transposition $\tau$ replaces $A(a,j)$ by
+$A(a,\tau(j))$, so by the case $r=1$, $(Df)(\sigma)=2\sum_j(Av)_{\sigma(j)}v_j$. Because $\sum_jv_j=0$ and
+$v$ is not constant, this vanishes for all $\sigma$ if and only if $Av$ is constant. So equality holds if and
+only if $C\,A(a,x)-\sum_{j\in L}w_jA(a,j)$ does not depend on $a\in W$.
+\end{remark}
+
+\begin{example}[Three positions]
+Let $n=3$, with the legs $1$ and $2$. There are no four-point sets, so $D^2=2KD$ for all functions on the six permutations. The equality space has dimension
+$\binom31=3$. It contains the constants, and for each label $a$ the function $f(\sigma)=g(\sigma^{-1}(a))$, where $g$ is harmonic at $x$. If $g$ is constant, then so is $f$.
+So we take one nonconstant harmonic $g$ and the three labels. The sum of the three functions is $\sum_{q}g(q)$, a constant. In total we get
+$1+3-1=3$ dimensions, as predicted.
+\end{example}
+
+\subsection{Straightening: a proof without the classification}\label{sec:straight}
+This subsection is more technical, and may be skipped. The proof of Theorem~\ref{thm:equality} above uses Proposition~\ref{prop:hooks}, and so the branching rule. We now give a different proof of the
+``only if'' part and of the dimension, which uses only linear algebra. It also gives a basis of $\mathcal H$ that consists of eigenvectors of $D$. Let all
+weights be positive, so that $n\ge2$ and $K>0$.
+
+\begin{proposition}[Straightening]\label{prop:straight}
+Choose a linear order on $W$. We say that $\sigma\in\Sym(W)$ is \emph{good} if, for all $i<j<k,l$ with $k\ne l$ such that
+$\sigma(j),\sigma(k),\sigma(l)<\sigma(i)$, we have $\sigma(j)<\sigma(k)$. In other words, $\sigma$ avoids the patterns $4213$, $4231$, $4312$, and $4321$. Then
+\begin{enumerate}
+\item[(a)] a function in $\mathcal H$ that vanishes at all good permutations is $0$;
+\item[(b)] there are at most $\binom{2n-2}{n-1}$ good permutations; consequently $\dim\mathcal H\le\binom{2n-2}{n-1}$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(a) Let $f\in\mathcal H$, let $S$ be a set of four points, and let $N=N(S)$. By \eqref{eq:psq}, $N\tr ab f=N\tr ac f$ for distinct $a,b,c\in S$. Since
+$N$ commutes with $\tr ab$, it follows that $N\tr ab\tr ac f=\tr abN\tr ab f=Nf$. So
+\begin{equation}\label{eq:rel3}
+  \sum_{\nu\in V}f(\sigma\nu)=\sum_{\nu\in V}f(\sigma\nu\gamma)
+\end{equation}
+for every $\sigma$ and every $3$-cycle $\gamma$ on points of $S$, where $V$ is the Klein four-group on $S$. Suppose that $\sigma$ is not good. Then there are $i<j<k,l$ with
+$\sigma(k)<\sigma(j)<\sigma(i)$ and $\sigma(l)<\sigma(i)$. Take $S=\{i,j,k,l\}$ and $\gamma=\tr kj\tr kl$, so that $\gamma(i)=i$ and $\gamma(j)=k$. We compare the permutations in
+\eqref{eq:rel3} with $\sigma$ in the lexicographic order of the words $(\sigma(q))_{q\in W}$. All of them agree with $\sigma$ at the positions before $i$. If $\nu\ne1$, then
+the values of $\sigma\nu$ and $\sigma\nu\gamma$ at $i$ are smaller than $\sigma(i)$. The permutation $\sigma\gamma$ agrees with $\sigma$ at all positions before $j$, and its value at $j$ is
+$\sigma(k)<\sigma(j)$. So \eqref{eq:rel3} expresses $f(\sigma)$ by the values of $f$ at smaller permutations. The claim follows by induction.
+
+For example, let $n=4$ and let $\sigma$ have the word $4321$. Then \eqref{eq:rel3} with $\gamma=\tr 32\tr 34$ reads
+\[ f(4321)+f(3412)+f(2143)+f(1234)=f(4213)+f(3124)+f(2431)+f(1342), \]
+and all words other than $4321$ are smaller than $4321$.
+
+(b) We read the word of a good permutation from the left. Suppose that some letters have been read. Let $s$ be the number of unused letters that are smaller than the
+largest letter read so far, and let $t$ be the number of the other unused letters. If the next letter is one of the $s$ small letters, then it must be the smallest one if
+$s\ge3$, and it is arbitrary if $s\le2$. The next letter can also be any of the $t$ large letters. If it is the $m$-th smallest of these, then $(s,t)$ becomes $(s+m-1,t-m)$. So the number of
+the possible continuations is at most $a(s,t)$, where $a(0,0)=1$ and
+\[
+  a(s,t)=c_s\,a(s-1,t)+\sum_{m=1}^ta(s+m-1,t-m),\qquad c_0=0,\quad c_2=2,\quad c_s=1\text{ otherwise}.
+\]
+By induction and Pascal's rule, $a(0,t)=\binom{2t-2}{t-1}$ for $t\ge1$, $a(1,t)=\binom{2t}t$, and $a(s,t)=2\binom{s+2t-1}t$ for $s\ge2$. The number of good permutations is at most
+$a(0,n)=\binom{2n-2}{n-1}$.
+\end{proof}
+
+\begin{proposition}[Eigenbasis]\label{prop:basis}
+Let $u_1,\dots,u_{n-1}$ be an orthonormal basis of $U$ with $u_1=v/|v|$. For $A\subset\{1,\dots,n-1\}$, let $u_A$ be the product of the $u_k$ with $k\in A$, in increasing order. The functions
+\[
+  f_{AB}(\sigma)=\ip{u_A}{\sigma u_B},\qquad A,B\subset\{1,\dots,n-1\},\quad|A|=|B|,
+\]
+form a basis of $\mathcal H$. Moreover, $Df_{AB}=2K f_{AB}$ if $1\in B$, and $Df_{AB}=0$ if $1\notin B$. In particular, $\dim\mathcal H=\binom{2n-2}{n-1}$.
+\end{proposition}
+
+\begin{proof}
+Here $\ip{\cdot}{\cdot}$ is the inner product on $\Lambda U$ for which the $u_A$ are orthonormal. Since $(Df_{AB})(\sigma)=\ip{u_A}{\sigma Du_B}$, the second claim follows from
+$D=2\varepsilon_v\iota_v$. In particular $|Df_{AB}|^2=2K\ip{f_{AB}}{Df_{AB}}$, so $f_{AB}\in\mathcal H$ by Proposition~\ref{prop:ker}.
+
+Let $\mathcal B$ be the linear span of the permutations in $\operatorname{End}(\Lambda U)$. It is closed under products. Every $u\in U$ is of the form $\sum_iw_i(e_i-e_x)$ with real numbers $w_i$, and
+the formula $D=2\varepsilon_u\iota_u$ holds for all real weights. So $\varepsilon_u\iota_u\in\mathcal B$ for all $u\in U$, and by polarization
+$\varepsilon_u\iota_{u'}+\varepsilon_{u'}\iota_u\in\mathcal B$. The operator $\varepsilon_{u_k}\iota_{u_k}$ maps $u_A$ to $u_A$ if $k\in A$, and to $0$ if $k\notin A$. Therefore the products of the operators
+$\varepsilon_{u_k}\iota_{u_k}$ and $1-\varepsilon_{u_k}\iota_{u_k}$ contain the projection onto the line of $u_B$, for each $B$. If $b\in B$ and $a\notin B$, then
+$\varepsilon_{u_a}\iota_{u_b}+\varepsilon_{u_b}\iota_{u_a}$ maps $u_B$ to $\pm u_{B'}$ with $B'=(B\setminus\{b\})\cup\{a\}$. By repeated exchanges we see that, for $|A|=|B|$, $\mathcal B$ contains the
+operator $E_{AB}$ with $E_{AB}u_B=u_A$ and $E_{AB}u_{B'}=0$ for $B'\ne B$.
+
+Suppose that $\sum c_{AB}f_{AB}=0$. Then $\sum c_{AB}\ip{u_A}{Xu_B}=0$ for all $X\in\mathcal B$. For $X=E_{AB}$ this gives $c_{AB}=0$. So the $f_{AB}$ are linearly independent. Their number is
+$\sum_r\binom{n-1}r^2=\binom{2n-2}{n-1}$. By Proposition~\ref{prop:straight}(b), they form a basis of $\mathcal H$.
+\end{proof}
+
+\begin{proof}[Second proof of Theorem~\ref{thm:equality}]
+Let equality hold for $f$. Then $Df=0$, and $f\in\mathcal H$ by Proposition~\ref{prop:ker}. By Proposition~\ref{prop:basis}, $f$ is a linear combination of the $f_{AB}$ with $1\notin B$. For these,
+$\iota_vu_B=0$, and $f_{AB}$ is a linear combination of functions \eqref{eq:fG} with $G=u_B$, because the linear functional $\ip{u_A}{\cdot}$ is a linear combination of evaluations. The number of
+pairs $(A,B)$ with $|A|=|B|$ and $1\notin B$ is $\sum_r\binom{n-1}r\binom{n-2}r=\binom{2n-3}{n-2}$.
+\end{proof}
+
+\section{How large is the difference?}\label{sec:size}
+
+The difference of the two sides of the octopus inequality is $\frac1C\ip f{Df}$. If $f$ is a unit vector in a representation of type $V^\lambda$, it lies between
+the smallest and the largest eigenvalue of $D$ on $V^\lambda$, divided by $C$. We assume again that all weights are positive.
+
+\subsection{Hooks}
+On the hook $(n-r,1^r)$, Theorem~\ref{thm:hook} gives a complete answer. The difference is $0$ on a subspace of dimension $\binom{n-2}r$, and it is
+$\frac{2K}C|f|^2$ on a subspace of dimension $\binom{n-2}{r-1}$.
+
+\subsection{General diagrams}
+\begin{proposition}[Eigenvalues of $D$]\label{prop:spec}
+Let $n\ge2$, let all weights be positive, and let $\lambda$ be a partition of $n$.
+\begin{enumerate}
+\item[(a)] The average of the eigenvalues of $D$ on $V^\lambda$, with multiplicity, is $K\bigl(1-\ct(\lambda)/\binom n2\bigr)$.
+\item[(b)] If all weights are $1$, then the eigenvalues of $D$ on $V^\lambda$ are
+\[
+  n(n-1)+2\ct(\lambda)-2n\,c(b),
+\]
+where $b$ runs over the removable boxes of $\lambda$. The multiplicity is $\dim V^{\lambda\setminus b}$.
+\item[(c)] If $n=4$, then the eigenvalues of $D$ on $V^{(2,2)}$ are $K\pm\sqrt{K^2-48\,C\,w_1w_2w_3}$.
+\item[(d)] Let $m=\min_iw_i$, and let $e_\lambda$ be the minimum of $d\,(2n(n-1)-d)$ over the numbers $d$ in
+\textup{(b)}. Every eigenvalue of $D$ on $V^\lambda$ is at least $K-\sqrt{K^2-m^4e_\lambda}$. If $\lambda$ is
+not a hook, then $e_\lambda>0$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(a) The average of the eigenvalues is the trace divided by the dimension. All transpositions are conjugate, so they have the same trace $\chi$ on $V^\lambda$. The trace of
+$d_{ij}$ is then $c_{ij}(\dim V^\lambda-\chi)$, both for $i\ne j$ and for $i=j$. So $\trace D=K(\dim V^\lambda-\chi)$. Taking the trace in (F3) gives
+$\binom n2\chi=\ct(\lambda)\dim V^\lambda$.
+
+(b) Let $X=\sum_{i\in L}\tr ix$, and let $J$ be the sum of all transpositions in $\Sym(W)$. In $\sum_{i,j\in L}\tr ij$, the terms with $i=j$ give $n-1$, and the
+others give $2(J-X)$. Hence
+\begin{equation}\label{eq:JM}
+  D=(n-1)^2-2(n-1)X+(n-1)+2(J-X)=n(n-1)+2J-2nX .
+\end{equation}
+By (F3) and (F4), $J$ acts as $\ct(\lambda)$, and $X$ acts as $c(b)$ on the summand $V^{\lambda\setminus b}$.
+
+(c) By \eqref{eq:closed}, $2KD-D^2=4\,C\,w_1w_2w_3\,p(W)$, and $p(W)$ acts on $V^{(2,2)}$ as $12$. So every
+eigenvalue $d$ is a root of $d^2-2Kd+48\,C\,w_1w_2w_3$. The representation has dimension $2$, and $\ct((2,2))=0+1-1+0=0$. By (a) the two eigenvalues have the sum
+$2K$. So they are the two roots.
+
+(d) Let $D_1$ be the operator $D$ for the weights $1$, for which $K=n(n-1)$. Since $w_iw_jw_kw_l\ge m^4$ and
+$Q_{ijkl}\ge0$, \eqref{eq:sum} gives
+\[
+  2KD-D^2\;\ge\;m^4\bigl(2n(n-1)D_1-D_1^2\bigr)\;\ge\;m^4e_\lambda\quad\text{on }V^\lambda .
+\]
+So an eigenvalue $d$ of $D$ satisfies $d(2K-d)\ge m^4e_\lambda$, which gives the bound. By Proposition~\ref{prop:hooks}, the numbers in (b) lie strictly between $0$ and
+$2n(n-1)$ if $\lambda$ is not a hook. So $e_\lambda>0$.
+\end{proof}
+
+\begin{example}[Four positions, equal weights]
+Let $n=4$ and let all weights be $1$. Then $C=3$, $K=12$, and the eigenvalues of $D$ are as follows. Exponents denote multiplicities.
+\[
+\renewcommand{\arraystretch}{1.6}
+\begin{array}{c@{\qquad}c@{\qquad}c@{\qquad}c@{\qquad}c}
+  \yd{4} & \yd{3,1} & \yd{2,2} & \yd{2,1,1} & \yd{1,1,1,1}\\
+  0 & 0^{2},\,24 & 12^{2} & 0,\,24^{2} & 24
+\end{array}
+\]
+For instance, $(3,1)$ has $\ct=2$ and removable boxes with the contents $2$ and $-1$. So the eigenvalues are $12+4-16=0$ and $12+4+8=24$. The average is
+$\frac{24}3=8=12\,(1-\frac26)$, in agreement with (a).
+\end{example}
+
+\begin{example}[Close to equality]
+Let all weights be $1$, and let $\lambda=(n-2,2)$ with $n\ge5$. This is not a hook. The removable boxes have the contents
+$n-3$ and $0$, and $\ct(\lambda)=\frac12(n-2)(n-3)-1$. The eigenvalues of $D$ are $4$ and $2(n-1)(n-2)$. So the
+difference of the two sides can be as small as $\frac4{n-1}|f|^2$ here, but it is never $0$. For comparison, its largest value on
+hooks is $\frac{2K}C|f|^2=2n|f|^2$.
+\end{example}
+
+\section{Remarks}
+
+\begin{remark}[Relation to other proofs]\label{rem:others}
+Cesi~\cite{Cesi} computes the coefficients of the square of the operator, as we do. He determines their signs from the characters of the symmetric groups on four and five
+points. Here, Lemmas~\ref{lem:p} and~\ref{lem:QN} replace this step. An identity equivalent to \eqref{eq:closed} appears in the work of Zhu~\cite{Zhu},
+written with the projections onto the parts of type $(2,2)$. Zhu derives it from a Pl\"ucker relation, and proves positivity with the branching rule.
+\end{remark}
+
+\begin{remark}[Formalization]\label{rem:lean}\sloppy
+The following has been formalized in Lean~4 with Mathlib. The names are in the namespace
+\texttt{Octopus.Short}.
+\begin{itemize}
+\item Theorem~\ref{thm:main}: \texttt{octopus}. Lemma~\ref{lem:table}: \texttt{Q\_eq}. Lemmas~\ref{lem:p} and~\ref{lem:QN} are in the
+file \texttt{Klein.lean}. Proposition~\ref{prop:Q}: \texttt{Q\_nonneg}.
+\item For Theorem~\ref{thm:eq}, see \texttt{octopus\_eq\_iff}, \texttt{defect\_ge}, and \texttt{defect\_le}.
+Proposition~\ref{prop:closed}: \texttt{closed\_form}, with sums over ordered tuples of distinct legs.
+Proposition~\ref{prop:ker}: \texttt{normSq\_Dop\_eq\_iff}, \texttt{p\_legs\_eq\_zero}, and \texttt{p\_eq\_zero\_of\_octopus\_eq}.
+\item Theorem~\ref{thm:hook}: \texttt{DR\_ext}, \texttt{DR\_ext\_sq}, and \texttt{DR\_ext\_eq\_zero\_iff} on the exterior algebra $\Lambda\R^W$; the kernel, the image, and the
+multiplicities on $\Lambda^rU$ are \texttt{hook\_ker\_eq}, \texttt{hook\_top\_eq}, \texttt{hook\_mult\_zero}, and \texttt{hook\_mult\_top}.
+\item Theorem~\ref{thm:equality}: \texttt{equality\_cases\_explicit} and \texttt{finrank\_equality}. The formal proof is the one in Section~\ref{sec:straight}.
+Proposition~\ref{prop:straight}: \texttt{eq\_zero\_of\_avoid} and \texttt{card\_avoid}. From Proposition~\ref{prop:basis}: \texttt{fAB\_linearIndependent}, \texttt{Dop\_fAB}, and
+\texttt{finrank\_HH}. The space $\mathcal H$ is the span of the matrix coefficients of the $\Lambda^rU$: \texttt{HH\_eq\_span}.
+\item From Proposition~\ref{prop:spec}: the formula $\trace D=K(\dim V-\chi)$ in every finite-dimensional representation
+(\texttt{trace\_DR}); the eigenvalue in (b) on a joint eigenvector of $J$ and $X$ (\texttt{DR\_one\_eigenvector}); the quadratic
+equation in (c) for the eigenvalues on vectors $y$ with $p(W)y=12y$ (\texttt{eigenvalue\_two\_two}); and the comparison with
+equal weights in (d) (\texttt{compare}).
+\end{itemize}
+The following statements are not formalized, because they refer to the classification of the irreducible representations of the symmetric group, which is not in Mathlib at
+present: the identification of $\Lambda^rU$ with $V^{(n-r,1^r)}$, Proposition~\ref{prop:hooks} in terms of partitions, and the statements about $V^\lambda$ in
+Proposition~\ref{prop:spec}.
+\end{remark}
+
+\subsection*{Acknowledgment}
+The Lean files and this text were written by Claude (Anthropic) for the author.
+
+\begin{thebibliography}{9}
+
+\bibitem{CLR}
+P.~Caputo, T.~M. Liggett, and T.~Richthammer,
+\emph{Proof of Aldous' spectral gap conjecture},
+J. Amer. Math. Soc. \textbf{23} (2010), no.~3, 831--851.
+
+\bibitem{Cesi}
+F.~Cesi,
+\emph{A few remarks on the octopus inequality and Aldous' spectral gap conjecture},
+Comm. Algebra \textbf{44} (2016), no.~1, 279--302.
+\href{https://arxiv.org/abs/1310.6156}{arXiv:1310.6156}.
+
+\bibitem{FH}
+W.~Fulton and J.~Harris,
+\emph{Representation theory: a first course},
+Graduate Texts in Mathematics, vol.~129, Springer, New York, 1991.
+
+\bibitem{OV}
+A.~Okounkov and A.~Vershik,
+\emph{A new approach to representation theory of symmetric groups},
+Selecta Math. (N.S.) \textbf{2} (1996), no.~4, 581--605.
+
+\bibitem{Zhu}
+H.~Zhu,
+\emph{Universal Pl\"ucker positivity and the Octopus inequality}, preprint (2026).
+\href{https://arxiv.org/abs/2609.03746}{arXiv:2609.03746}.
+
+\end{thebibliography}
+
+\end{document}
